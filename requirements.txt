@@ -1,0 +1,8 @@
+numpy>=1.26
+scipy>=1.11
+soundfile>=0.12
+torch>=2.2
+onnx>=1.16
+onnxruntime>=1.18
+# Optional (for --with-edge-tts in scripts/generate_dataset.py):
+# edge-tts>=6.1
