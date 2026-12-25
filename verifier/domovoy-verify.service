@@ -1,0 +1,20 @@
+[Unit]
+Description=Domovoy Wake-Word Verifier (GigaAM-v3-CTC INT8)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/domovoy-verify
+# Bind to your LAN interface IP (or 0.0.0.0 behind a LAN-only firewall).
+Environment=DOMOVOY_HOST=0.0.0.0
+Environment=DOMOVOY_PORT=10210
+Environment=DOMOVOY_ORT_THREADS=4
+Environment=DOMOVOY_SAVE_SAMPLES=0
+ExecStart=/opt/domovoy-verify/.venv/bin/python3 /opt/domovoy-verify/server.py
+Restart=always
+RestartSec=2
+MemoryMax=1500M
+CPUQuota=400%
+
+[Install]
+WantedBy=multi-user.target

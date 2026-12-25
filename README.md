@@ -84,8 +84,39 @@ python3 scripts/train_domovoy_v2.py --output models/domovoy.onnx
 
 ---
 
+## Двухступенчатая верификация по LAN (`verifier/`, GigaAM-v3-CTC INT8) / Two-Stage LAN Verifier
+
+При воспроизведении громкой музыки или речи из ТВ одной лёгкой модели openWakeWord на колонке часто приходится выбирать между ложными срабатываниями и пропусками. Каталог [`verifier/`](verifier/) реализует **вторую ступень подтверждения** по локальной сети (fail-closed):
+
+1. **Ступень 1 (на колонке, openWakeWord):** чувствительный порог (`threshold=0.30`, `patience=1`, отдельное усиление `gain_db=12.0` перед OWW) отбирает кандидатов и отправляет 1.6-секундное окно сырого 16 кГц PCM16 (`s16le`) на локальный HTTP-сервер.
+2. **Ступень 2 (в LAN, [`verifier/server.py`](verifier/server.py)):** за ~160–220 мс на CPU прогоняет окно через **GigaAM-v3-CTC (INT8)** (`onnx-asr` + `onnxruntime`) с сериализованным 1-поточным инференсом и проверяет точное совпадение токена по `WAKE_RE` (отсекает фоновую речь/ТВ и похожие слова вроде *«головой»*, *«домой»*, *«домофон»*).
+
+### Установка верификатора (Linux / LXC)
+
+```bash
+sudo mkdir -p /opt/domovoy-verify
+sudo cp verifier/server.py verifier/requirements.txt /opt/domovoy-verify/
+python3 -m venv /opt/domovoy-verify/.venv
+/opt/domovoy-verify/.venv/bin/pip install -r /opt/domovoy-verify/requirements.txt
+sudo cp verifier/domovoy-verify.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now domovoy-verify
+curl -fsS http://127.0.0.1:10210/health
+```
+
+### HTTP-контракт
+
+- `GET /health` → `{"ok": true, "model": "gigaam-v3-ctc-int8", "total": ..., "accepted": ..., "rejected": ..., "busy": ...}`
+- `POST /verify` (тело: сырой mono `s16le`, 16 кГц, 0.25–4.0 с) → `{"accept": true|false, "text": "...", "infer_ms": 180.5}`
+- При перегрузке (`> 2` одновременных запросов или таймаут ожидания инференса) возвращает HTTP `503` с `{"accept": false, "reason": "busy" | "infer_timeout"}`.
+
+> **Безопасность и приватность:** сервис рассчитан только на изолированную домашнюю сеть (без публикации в интернет; по умолчанию `DOMOVOY_HOST=127.0.0.1`, в `systemd`-юните задаётся LAN-биндинг с ограничением фаерволом). Сохранение отладочных WAV-семплов на диск **отключено по умолчанию** (`DOMOVOY_SAVE_SAMPLES=0`); при включении (`DOMOVOY_SAVE_SAMPLES=1`) действуют права `0750`/`0640` и жёсткие лимиты по числу файлов, объёму (25 MiB) и свободному месту на диске.
+
+---
+
 ## Лицензия и сторонние компоненты / License & Attribution
 
-- Код скриптов и обученная модель `models/domovoy.onnx` распространяются под лицензией **MIT** (см. [`LICENSE`](LICENSE)).
+- Код скриптов, верификатора и обученная модель `models/domovoy.onnx` распространяются под лицензией **MIT** (см. [`LICENSE`](LICENSE)).
 - Архитектура экстракции признаков и базовые модели `melspectrogram.onnx` / `embedding_model.onnx` принадлежат проекту [openWakeWord](https://github.com/dscripka/openWakeWord) (Apache-2.0) и не включены в этот репозиторий.
+- Вторая ступень верификации загружает модель [GigaAM-v3-CTC](https://github.com/salute-developers/GigaAM) через [`onnx-asr`](https://github.com/istupakov/onnx-asr) (MIT).
 - Синтез русской речи при генерации датасета использует [Silero Models](https://github.com/snakers4/silero-models) (MIT).

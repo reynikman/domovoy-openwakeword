@@ -1,0 +1,4 @@
+aiohttp>=3.10,<4
+numpy>=1.26
+onnx-asr>=0.10
+onnxruntime>=1.20
